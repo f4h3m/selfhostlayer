@@ -19,6 +19,9 @@ export interface AnalyticsEvent {
 /** Extensions that are never page views. */
 const ASSET_EXT = /\.(js|mjs|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|map|webp|avif|mp4|webm|json|xml|txt)$/i;
 
+/** Non-HTML server/backup/probe extensions that are never page views on Node/static apps. */
+const SCANNER_EXT = /\.(php\w*|alfa|phtml|phar|asp\w*|jsp\w*|cgi|pl|py|rb|sh|sql|bak|old|orig|tmp|swp|zip|tar|gz|bz2|rar|7z|yml|yaml|toml|ini|conf|log|lock|exe|dll|db|sqlite|pem|key|crt|csr)$/i;
+
 /** Path prefixes that are framework internals, not page views. */
 const SKIP_PREFIX = ["/_next/", "/static/", "/__nextjs", "/api/", "/favicon", "/_astro/", "/assets/", "/robots.txt", "/sitemap.xml"];
 
@@ -29,17 +32,20 @@ const SCANNER_PATHS = [
   "/wp-content/",
   "/wp-includes/",
   "/xmlrpc.php",
-  "/.well-known",
-  "/.env",
-  "/.git",
   "/phpmyadmin",
   "/pma",
-  "/admin.php",
-  "/config.php",
-  "/vendor/phpunit",
+  "/vendor",
+  "/uploads",
+  "/files",
+  "/images",
+  "/sites/default",
+  "/admin/controller",
   "/boaform/",
   "/cgi-bin/",
   "/actuator",
+  "/autodiscover",
+  "/owa/",
+  "/ecp/",
 ];
 
 /** Common bot substrings in user-agent strings. */
@@ -86,8 +92,19 @@ function isPrefetch(headers: Record<string, string[]> | undefined): boolean {
 
 function isScanner(path: string): boolean {
   const lower = path.toLowerCase();
-  if (lower.endsWith(".php")) return true;
+  // Any hidden dotfile/dotdir segment (e.g. /.env, /.git, /.stripe, /.well-known).
+  if (/\/\.[^/]+/.test(lower)) return true;
+  if (SCANNER_EXT.test(lower)) return true;
   return SCANNER_PATHS.some((p) => lower === p || lower.startsWith(p.endsWith("/") ? p : `${p}/`) || (p.endsWith("/") && lower === p.slice(0, -1)));
+}
+
+function isNonHtmlFetch(headers: Record<string, string[]> | undefined): boolean {
+  const accept = header(headers, "Accept").toLowerCase();
+  if (!accept) return false;
+  if (accept.includes("text/html") || accept.includes("application/xhtml+xml")) return false;
+  // Next.js App Router client-side navigations send Accept: */* with Rsc: 1.
+  if (header(headers, "Rsc") === "1") return false;
+  return true;
 }
 
 function isPageView(status: number, method: string, path: string, ua: string, headers: Record<string, string[]> | undefined, excludeScanners: boolean): boolean {
@@ -97,6 +114,7 @@ function isPageView(status: number, method: string, path: string, ua: string, he
   if (SKIP_PREFIX.some((p) => path === p || path.startsWith(p))) return false;
   if (excludeScanners && isScanner(path)) return false;
   if (isPrefetch(headers)) return false;
+  if (isNonHtmlFetch(headers)) return false;
   if (isBot(ua)) return false;
   return true;
 }

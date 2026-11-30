@@ -53,9 +53,14 @@ describe("analytics.ingest", () => {
       logEntry({ ts: 1798500008.1, uri: "/docs", headers: { "User-Agent": ["Mozilla/5.0"] } }), // bare UA scraper -> filtered
       logEntry({ ts: 1798500008.2, uri: "/wp-admin" }), // scanner -> filtered
       logEntry({ ts: 1798500008.3, uri: "/ws.php" }), // random .php scanner -> filtered
+      logEntry({ ts: 1798500008.35, uri: "/perl.alfa" }), // non-HTML probe extension -> filtered
+      logEntry({ ts: 1798500008.36, uri: "/gecko.phpa" }), // .php* probe extension -> filtered
+      logEntry({ ts: 1798500008.37, uri: "/.stripe" }), // dotfile probe -> filtered
+      logEntry({ ts: 1798500008.38, uri: "/sites/default/files" }), // scanner dir -> filtered
+      logEntry({ ts: 1798500008.39, uri: "/docs", headers: { "User-Agent": [CHROME_UA], Accept: ["*/*"] } }), // non-HTML Accept -> filtered
       logEntry({ ts: 1798500008.4, uri: "/.env" }), // scanner -> filtered
       logEntry({ ts: 1798500008.5, uri: "/.well-known/security.txt" }), // scanner/meta -> filtered
-      logEntry({ ts: 1798500009, host: "www.piqo.app", uri: "/docs#section", ip: "198.51.100.4", headers: { "User-Agent": [CHROME_UA], Referer: ["https://piqo.app/"], "Cf-Ipcountry": ["XX"] } }),
+      logEntry({ ts: 1798500009, host: "www.piqo.app", uri: "/docs#section", ip: "198.51.100.4", headers: { "User-Agent": [CHROME_UA], Accept: ["*/*"], Rsc: ["1"], Referer: ["https://piqo.app/"], "Cf-Ipcountry": ["XX"] } }),
       "not json",
     ];
     writeFileSync(log, lines.join("\n") + "\n");

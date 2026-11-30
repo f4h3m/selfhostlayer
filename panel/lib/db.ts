@@ -376,6 +376,26 @@ const MIGRATIONS = [
       );
    DELETE FROM analytics_clients
     WHERE device = 'Desktop' AND browser = 'Other' AND os = 'Other';`,
+  // Clean up remaining historical SPA scanner probe paths (dotfiles, non-HTML extensions, common probe directories).
+  `DELETE FROM analytics_events
+    WHERE project_id IN (SELECT id FROM projects WHERE COALESCE(catalog_app, '') != 'wordpress')
+      AND (
+        path LIKE '/.%'
+        OR path LIKE '%/.%'
+        OR path LIKE '%.alfa'
+        OR path LIKE '%.php%'
+        OR path LIKE '%.asp%'
+        OR path LIKE '%.jsp%'
+        OR path LIKE '%.cgi'
+        OR path LIKE '%.sql'
+        OR path LIKE '%.bak'
+        OR path = '/uploads' OR path LIKE '/uploads/%'
+        OR path = '/files' OR path LIKE '/files/%'
+        OR path = '/images' OR path LIKE '/images/%'
+        OR path = '/vendor' OR path LIKE '/vendor/%'
+        OR path LIKE '/sites/default%'
+        OR path LIKE '/admin/controller%'
+      );`,
 ];
 
 function open(): DatabaseSync {
