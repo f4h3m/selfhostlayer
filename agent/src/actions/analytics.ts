@@ -22,6 +22,25 @@ const ASSET_EXT = /\.(js|mjs|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|map
 /** Path prefixes that are framework internals, not page views. */
 const SKIP_PREFIX = ["/_next/", "/static/", "/__nextjs", "/api/", "/favicon", "/_astro/", "/assets/", "/robots.txt", "/sitemap.xml"];
 
+/** Common automated vulnerability scanner / probe paths (skipped for non-WordPress apps). */
+const SCANNER_PATHS = [
+  "/wp-admin",
+  "/wp-login.php",
+  "/wp-content/",
+  "/wp-includes/",
+  "/xmlrpc.php",
+  "/.env",
+  "/.git",
+  "/phpmyadmin",
+  "/pma",
+  "/admin.php",
+  "/config.php",
+  "/vendor/phpunit",
+  "/boaform/",
+  "/cgi-bin/",
+  "/actuator",
+];
+
 /** Common bot substrings in user-agent strings. */
 const BOT_UA = [
   "bot", "crawl", "spider", "slurp", "mediapartners", "facebookexternalhit",
@@ -55,11 +74,17 @@ function isPrefetch(headers: Record<string, string[]> | undefined): boolean {
   return false;
 }
 
-function isPageView(status: number, method: string, path: string, ua: string, headers: Record<string, string[]> | undefined): boolean {
+function isScanner(path: string): boolean {
+  const lower = path.toLowerCase();
+  return SCANNER_PATHS.some((p) => lower === p || lower.startsWith(p.endsWith("/") ? p : `${p}/`) || (p.endsWith("/") && lower === p.slice(0, -1)));
+}
+
+function isPageView(status: number, method: string, path: string, ua: string, headers: Record<string, string[]> | undefined, excludeScanners: boolean): boolean {
   if (method && method.toUpperCase() !== "GET") return false;
   if (!((status >= 200 && status < 300) || status === 304)) return false;
   if (ASSET_EXT.test(path)) return false;
   if (SKIP_PREFIX.some((p) => path === p || path.startsWith(p))) return false;
+  if (excludeScanners && isScanner(path)) return false;
   if (isPrefetch(headers)) return false;
   if (isBot(ua)) return false;
   return true;
@@ -99,6 +124,13 @@ async function analyticsIngest(params: Params, ctx: Context) {
     since = params.since;
   }
   const limit = assertInt(params.limit ?? 5000, "limit", 1, 50_000);
+  let excludeScanners = true;
+  if (params.excludeScanners !== undefined) {
+    if (typeof params.excludeScanners !== "boolean") {
+      throw new ValidationError("excludeScanners", "must be true or false");
+    }
+    excludeScanners = params.excludeScanners;
+  }
 
   const events: AnalyticsEvent[] = [];
   for (const line of tailLines(join(ctx.paths.caddyLogDir, `${slug}.log`), 2 ** 20)) {
@@ -129,7 +161,7 @@ async function analyticsIngest(params: Params, ctx: Context) {
     const ua = header(headers, "User-Agent");
     const status = e.status ?? 0;
 
-    if (!isPageView(status, method, path, ua, headers)) continue;
+    if (!isPageView(status, method, path, ua, headers, excludeScanners)) continue;
 
     events.push({
       at,

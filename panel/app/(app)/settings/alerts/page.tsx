@@ -25,6 +25,9 @@ function target(c: ReturnType<typeof listChannels>[number]): string {
 const WATCHING = [
   ["Deploy failed", "Any project; the live version keeps serving."],
   ["App crash-looping", "3+ restarts between checks, or systemd gave up."],
+  ["5xx error spike", "10%+ 5xx responses over 5 minutes (20+ requests)."],
+  ["Traffic spike", "4× the 7-day hourly baseline (100+ views/hr)."],
+  ["Weekly traffic digest", "7-day views, visitors, and top projects sent weekly."],
   ["Disk over 80%", "Recovers below 75%."],
   ["Certificate problems", "Expired, under 14 days left, or stuck issuing."],
   ["Cron job failed", "Any job's last run."],

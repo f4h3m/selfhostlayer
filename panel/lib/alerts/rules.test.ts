@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { certVerdict, crashVerdict, cronVerdict, diskVerdict } from "./rules";
+import { certVerdict, crashVerdict, cronVerdict, diskVerdict, errorRateVerdict, spikeVerdict } from "./rules";
 
 describe("diskVerdict", () => {
   it("alerts at 80% and recovers below 75%, without flapping in between", () => {
@@ -47,5 +47,25 @@ describe("cronVerdict", () => {
     expect(cronVerdict("success", "Thu 2026-10-29 09:00:00 UTC", true)).toBe("recover");
     expect(cronVerdict("success", "Thu 2026-10-29 09:00:00 UTC", false)).toBe("unchanged");
     expect(cronVerdict(null, null, false)).toBe("unchanged");
+  });
+});
+
+describe("errorRateVerdict", () => {
+  it("alerts at 10%+ 5xx with 20+ requests and recovers below 2%", () => {
+    expect(errorRateVerdict(10, 5, false)).toBe("unchanged"); // too few requests
+    expect(errorRateVerdict(50, 4, false)).toBe("unchanged"); // 8%
+    expect(errorRateVerdict(50, 5, false)).toBe("alert"); // 10%
+    expect(errorRateVerdict(100, 5, true)).toBe("unchanged"); // 5% still above recovery
+    expect(errorRateVerdict(100, 1, true)).toBe("recover"); // 1%
+  });
+});
+
+describe("spikeVerdict", () => {
+  it("alerts at 4x hourly baseline with 100+ views and recovers below 2x", () => {
+    expect(spikeVerdict(80, 10, false)).toBe("unchanged"); // under 100 views
+    expect(spikeVerdict(120, 40, false)).toBe("unchanged"); // 3x
+    expect(spikeVerdict(160, 40, false)).toBe("alert"); // 4x
+    expect(spikeVerdict(100, 40, true)).toBe("unchanged"); // 2.5x
+    expect(spikeVerdict(70, 40, true)).toBe("recover"); // 1.75x
   });
 });

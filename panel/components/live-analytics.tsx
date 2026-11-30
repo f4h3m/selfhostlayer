@@ -4,16 +4,7 @@ import { useEffect, useState } from "react";
 import { CARD, Empty, TableHead, TableRow } from "@/components/page";
 import { Button, StatusDot } from "@/components/ui";
 import type { LiveSnapshot } from "@/lib/analytics";
-
-const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
-function countryLabel(code: string): string {
-  if (!code || code === "Unknown") return "Unknown";
-  try {
-    return regionNames.of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
+import { countryLabel } from "@/lib/analytics-format";
 
 function fmtTime(at: number): string {
   return new Date(at).toLocaleTimeString("en-GB", { hour12: false, timeZone: "UTC" });

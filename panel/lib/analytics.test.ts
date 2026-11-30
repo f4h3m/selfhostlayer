@@ -8,7 +8,21 @@ process.env.LAYER_FAKE_AGENT = "1";
 
 const { db } = await import("./db");
 const { readState } = await import("./panel-state");
-const { analyticsOverview, analyticsSummary, buildLiveSnapshot, countryFromIp, fetchLiveAnalytics, ingestAnalytics, ingestProject } = await import("./analytics");
+const {
+  analyticsOverview,
+  analyticsSummary,
+  buildLiveSnapshot,
+  countryFromIp,
+  exportAnalyticsCsv,
+  fetchLiveAnalytics,
+  globalAnalyticsOverview,
+  ingestAnalytics,
+  ingestProject,
+  recordCustomEvent,
+  recordSpaPageView,
+  recordVital,
+  trafficSpikeStats,
+} = await import("./analytics");
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -119,5 +133,71 @@ describe("analytics", () => {
     const liveFromAgent = await fetchLiveAnalytics("piqo");
     expect(liveFromAgent.viewsLast5m).toBe(5);
     expect(liveFromAgent.activeVisitors).toBe(4);
+  });
+
+  it("supports device/browser/OS breakdowns, click filters, CSV export, global overview, vitals, custom events, and spike stats", () => {
+    const projectId = createTestProject("web-app");
+    const now = Date.UTC(2026, 10, 30, 15, 30, 0);
+    const hour = Math.floor(now / HOUR) * HOUR;
+
+    // Baseline traffic over 8 prior hours (~10 views/hr) + spike in current hour (150 views)
+    const insHourly = db().prepare("INSERT INTO analytics_hourly (project_id, bucket, views, visitors) VALUES (?, ?, ?, ?)");
+    for (let i = 1; i <= 8; i++) insHourly.run(projectId, hour - i * HOUR, 10, 8);
+
+    recordSpaPageView(
+      projectId,
+      {
+        at: now - 10_000,
+        path: "/pricing",
+        ip: "8.8.8.8",
+        referrer: "google.com",
+        country: "US",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+      },
+      now,
+    );
+    recordSpaPageView(
+      projectId,
+      {
+        at: now - 5_000,
+        path: "=cmd|'/C calc'!A0",
+        ip: "103.115.24.1",
+        referrer: "",
+        country: "BD",
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Version/18.1 Mobile/15E148 Safari/604.1",
+      },
+      now,
+    );
+    recordVital(projectId, "LCP", 1200, now);
+    recordVital(projectId, "LCP", 1800, now);
+    recordCustomEvent(projectId, "signup", now);
+    recordCustomEvent(projectId, "signup", now);
+
+    const overview = analyticsOverview(projectId, "24h", now);
+    expect(overview.topDevices.map((d) => d.label)).toEqual(expect.arrayContaining(["Desktop", "Mobile"]));
+    expect(overview.topBrowsers.map((b) => b.label)).toEqual(expect.arrayContaining(["Chrome", "Safari"]));
+    expect(overview.topOS.map((o) => o.label)).toEqual(expect.arrayContaining(["macOS", "iOS"]));
+    expect(overview.webVitals).toEqual([{ metric: "LCP", samples: 2, average: 1500 }]);
+    expect(overview.customEvents).toEqual([{ name: "signup", count: 2 }]);
+
+    // Dimension filter
+    const filtered = analyticsOverview(projectId, "24h", now, { country: "US" });
+    expect(filtered.totalViews).toBe(1);
+    expect(filtered.topPages).toEqual([{ label: "/pricing", views: 1, visitors: 1 }]);
+
+    // CSV export neutralizes formula injection
+    const csv = exportAnalyticsCsv(projectId, "24h", {}, now);
+    expect(csv).toContain("hour_utc,path,referrer,country,views,visitors");
+    expect(csv).toContain("'=cmd");
+
+    // Global overview aggregates across projects
+    const global = globalAnalyticsOverview("24h", now);
+    expect(global.totalViews).toBeGreaterThanOrEqual(82);
+    expect(global.byProject.some((p) => p.slug === "web-app")).toBe(true);
+
+    // Spike stats
+    const spike = trafficSpikeStats(projectId, now);
+    expect(spike.baselineHourlyAvg).toBe(10);
+    expect(spike.currentHourViews).toBe(2);
   });
 });

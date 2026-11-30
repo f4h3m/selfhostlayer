@@ -61,3 +61,30 @@ export function cronVerdict(lastResult: string | null, lastRun: string | null, o
   if (open && lastResult === "success") return "recover";
   return "unchanged";
 }
+
+export const ERROR_RATE_MIN_REQUESTS = 20;
+export const ERROR_RATE_ALERT = 0.1;
+export const ERROR_RATE_RECOVER = 0.02;
+
+/** 5xx surge in the last 5 minutes: alert at 10%+ (with at least 20 requests), recover below 2%. */
+export function errorRateVerdict(totalRequests: number, errors5xx: number, open: boolean): Verdict {
+  const rate = totalRequests > 0 ? errors5xx / totalRequests : 0;
+  if (!open && totalRequests >= ERROR_RATE_MIN_REQUESTS && rate >= ERROR_RATE_ALERT) return "alert";
+  if (open && (totalRequests === 0 || rate < ERROR_RATE_RECOVER || errors5xx < 2)) return "recover";
+  return "unchanged";
+}
+
+export const SPIKE_MIN_VIEWS = 100;
+export const SPIKE_ALERT_MULTIPLIER = 4;
+export const SPIKE_RECOVER_MULTIPLIER = 2;
+
+/** Hourly views vs trailing 7-day average: alert at 4x baseline (100+ views), recover below 2x. */
+export function spikeVerdict(currentHourViews: number, baselineHourlyAvg: number, open: boolean): Verdict {
+  if (!open && currentHourViews >= SPIKE_MIN_VIEWS && baselineHourlyAvg > 0 && currentHourViews >= baselineHourlyAvg * SPIKE_ALERT_MULTIPLIER) {
+    return "alert";
+  }
+  if (open && (baselineHourlyAvg <= 0 || currentHourViews < baselineHourlyAvg * SPIKE_RECOVER_MULTIPLIER)) {
+    return "recover";
+  }
+  return "unchanged";
+}

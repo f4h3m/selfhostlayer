@@ -7,6 +7,7 @@ import { ingestAnalytics } from "../analytics";
 import { agent, type SystemInfo } from "../agent";
 import { boxConfig } from "../box";
 import { checkCertificate } from "../cert";
+import { checkTrafficAlerts, sendWeeklyDigestIfDue } from "./traffic";
 import { listCrons, liveCrons } from "../crons";
 import { db, now } from "../db";
 import { recheckPendingDomains } from "../domain-check";
@@ -170,6 +171,8 @@ export async function tick(): Promise<void> {
     await checkBackups().catch((err) => console.error("monitor: backup check failed:", (err as Error).message));
     await sampleMetrics().catch((err) => console.error("monitor: metrics failed:", (err as Error).message));
     await ingestAnalytics().catch((err) => console.error("monitor: analytics ingest failed:", (err as Error).message));
+    await checkTrafficAlerts().catch((err) => console.error("monitor: traffic alerts failed:", (err as Error).message));
+    await sendWeeklyDigestIfDue().catch((err) => console.error("monitor: weekly digest failed:", (err as Error).message));
     await recheckPendingDomains().catch((err) => console.error("monitor: domain check failed:", (err as Error).message));
     if (Date.now() - state.lastCertCheck > CERT_EVERY_MS) {
       state.lastCertCheck = Date.now();

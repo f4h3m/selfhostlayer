@@ -47,6 +47,8 @@ describe("analytics.ingest", () => {
       logEntry({ ts: 1798500006.5, uri: "/wp-admin", status: 301 }), // redirect -> filtered
       logEntry({ ts: 1798500007, uri: "/docs", headers: { "User-Agent": ["Mozilla/5.0"], "Next-Router-Prefetch": ["1"] } }), // prefetch -> filtered
       logEntry({ ts: 1798500008, uri: "/docs", headers: { "User-Agent": ["Googlebot/2.1"] } }), // bot -> filtered
+      logEntry({ ts: 1798500008.2, uri: "/wp-admin" }), // scanner -> filtered by default
+      logEntry({ ts: 1798500008.4, uri: "/.env" }), // scanner -> filtered
       logEntry({ ts: 1798500009, uri: "/docs#section", ip: "198.51.100.4", headers: { "User-Agent": ["Mozilla/5.0"], "Cf-Ipcountry": ["XX"] } }),
       "not json",
     ];
@@ -77,5 +79,17 @@ describe("analytics.ingest", () => {
 
     const empty = (await analyticsActions["analytics.ingest"]!.run({ slug: "missing" }, env.ctx, NO_IO)) as any;
     expect(empty.events).toEqual([]);
+  });
+
+  it("allows /wp-admin when excludeScanners is false (WordPress sites)", async () => {
+    const log = join(env.paths.caddyLogDir, "wp.log");
+    mkdirSync(dirname(log), { recursive: true });
+    writeFileSync(log, logEntry({ ts: 1798500010, uri: "/wp-admin" }) + "\n");
+
+    const filtered = (await analyticsActions["analytics.ingest"]!.run({ slug: "wp", excludeScanners: true }, env.ctx, NO_IO)) as any;
+    expect(filtered.events).toEqual([]);
+
+    const allowed = (await analyticsActions["analytics.ingest"]!.run({ slug: "wp", excludeScanners: false }, env.ctx, NO_IO)) as any;
+    expect(allowed.events.map((e: any) => e.path)).toEqual(["/wp-admin"]);
   });
 });

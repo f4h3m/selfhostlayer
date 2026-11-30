@@ -336,6 +336,33 @@ const MIGRATIONS = [
       PRIMARY KEY (project_id, bucket, path, referrer, country)
     );
     CREATE INDEX analytics_events_project_time ON analytics_events (project_id, bucket);`,
+  // Website analytics v2: device/browser/OS breakdowns, Web Vitals, and custom events.
+  `CREATE TABLE analytics_clients (
+      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      bucket     INTEGER NOT NULL,
+      device     TEXT NOT NULL DEFAULT '',
+      browser    TEXT NOT NULL DEFAULT '',
+      os         TEXT NOT NULL DEFAULT '',
+      views      INTEGER NOT NULL DEFAULT 0,
+      visitors   INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (project_id, bucket, device, browser, os)
+    );
+    CREATE INDEX analytics_clients_project_time ON analytics_clients (project_id, bucket);
+    CREATE TABLE analytics_vitals (
+      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      bucket     INTEGER NOT NULL,
+      metric     TEXT NOT NULL CHECK (metric IN ('LCP', 'INP', 'CLS', 'TTFB', 'FCP')),
+      samples    INTEGER NOT NULL DEFAULT 0,
+      sum_val    REAL NOT NULL DEFAULT 0,
+      PRIMARY KEY (project_id, bucket, metric)
+    );
+    CREATE TABLE analytics_custom_events (
+      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      bucket     INTEGER NOT NULL,
+      name       TEXT NOT NULL,
+      count      INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (project_id, bucket, name)
+    );`,
 ];
 
 function open(): DatabaseSync {

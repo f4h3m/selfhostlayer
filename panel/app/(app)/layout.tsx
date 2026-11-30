@@ -39,6 +39,7 @@ function sidebarProjects(): SidebarProject[] {
 const PAGES: PaletteItem[] = [
   { label: "Projects", href: "/", hint: "Page" },
   { label: "Deployments", href: "/deployments", hint: "Page" },
+  { label: "Analytics", href: "/analytics", hint: "Page" },
   { label: "Firewall", href: "/firewall", hint: "Page" },
   { label: "Domains", href: "/domains", hint: "Page" },
   { label: "Sites", href: "/sites", hint: "Page" },

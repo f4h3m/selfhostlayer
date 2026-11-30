@@ -54,6 +54,7 @@ function globalNav(p: SidebarProps): Item[][] {
       { href: "/", label: "Projects", icon: FolderIcon, exact: true, count: p.projects.length - sites },
       { href: "/sites", label: "Sites", icon: AppWindowIcon, ...(sites ? { count: sites } : {}) },
       { href: "/deployments", label: "Deployments", icon: RocketIcon, dot: p.deploying },
+      { href: "/analytics", label: "Analytics", icon: BarChart3Icon },
       { href: "/firewall", label: "Firewall", icon: ShieldIcon },
       { href: "/domains", label: "Domains", icon: GlobeIcon, count: p.domainCount },
       { href: "/databases", label: "Databases", icon: DatabaseIcon },
