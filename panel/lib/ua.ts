@@ -31,16 +31,22 @@ export function parseUserAgent(ua: string): ParsedUA {
   else if (/cros/i.test(ua)) os = "ChromeOS";
   else if (/linux/i.test(ua)) os = "Linux";
 
-  // Browser (order matters: Edge/Opera/Samsung/Brave/Vivaldi contain "Chrome" and "Safari")
+  // Browser (order matters: Edge/Opera/Samsung/DuckDuckGo/Vivaldi/Yandex contain "Chrome" and "Safari")
   let browser = "Other";
   if (/edg(?:e|a|ios)?\//i.test(ua)) browser = "Edge";
   else if (/opr\/|opera/i.test(ua)) browser = "Opera";
+  else if (/yabrowser\//i.test(ua)) browser = "Yandex";
   else if (/samsungbrowser\//i.test(ua)) browser = "Samsung Internet";
   else if (/duckduckgo\//i.test(ua)) browser = "DuckDuckGo";
   else if (/vivaldi\//i.test(ua)) browser = "Vivaldi";
+  else if (/ucbrowser\//i.test(ua)) browser = "UC Browser";
   else if (/firefox\/|fxios\//i.test(ua)) browser = "Firefox";
   else if (/chrome\/|crios\//i.test(ua)) browser = "Chrome";
-  else if (/safari\//i.test(ua) && /version\//i.test(ua)) browser = "Safari";
+  else if (/safari\//i.test(ua)) browser = "Safari";
+
+  if (device === "Desktop" && browser === "Other" && os === "Other") {
+    device = "Unknown";
+  }
 
   return { device, browser, os };
 }

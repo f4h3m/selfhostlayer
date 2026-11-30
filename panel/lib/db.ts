@@ -363,6 +363,19 @@ const MIGRATIONS = [
       count      INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (project_id, bucket, name)
     );`,
+  // Clean up historical scanner probe paths and unrecognized bot client rows on non-WordPress projects.
+  `DELETE FROM analytics_events
+    WHERE project_id IN (SELECT id FROM projects WHERE COALESCE(catalog_app, '') != 'wordpress')
+      AND (
+        path LIKE '%.php'
+        OR path LIKE '/wp-%'
+        OR path LIKE '/.well-known%'
+        OR path LIKE '/.env%'
+        OR path LIKE '/.git%'
+        OR path IN ('/phpmyadmin', '/pma', '/vendor/phpunit')
+      );
+   DELETE FROM analytics_clients
+    WHERE device = 'Desktop' AND browser = 'Other' AND os = 'Other';`,
 ];
 
 function open(): DatabaseSync {

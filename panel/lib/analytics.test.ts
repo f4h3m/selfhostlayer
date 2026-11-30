@@ -133,6 +133,7 @@ describe("analytics", () => {
     const liveFromAgent = await fetchLiveAnalytics("piqo");
     expect(liveFromAgent.viewsLast5m).toBe(5);
     expect(liveFromAgent.activeVisitors).toBe(4);
+    expect(liveFromAgent.recent[0]?.referrer).toBe("google.com");
   });
 
   it("supports device/browser/OS breakdowns, click filters, CSV export, global overview, vitals, custom events, and spike stats", () => {

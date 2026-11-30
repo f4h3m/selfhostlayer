@@ -29,6 +29,7 @@ const SCANNER_PATHS = [
   "/wp-content/",
   "/wp-includes/",
   "/xmlrpc.php",
+  "/.well-known",
   "/.env",
   "/.git",
   "/phpmyadmin",
@@ -48,10 +49,19 @@ const BOT_UA = [
   "semrush", "ahref", "mj12bot", "dotbot", "petalbot", "bytespider",
   "gptbot", "claudebot", "chatgpt", "ia_archiver", "archive.org",
   "uptime", "healthcheck", "curl/", "wget/", "python-requests", "go-http-client",
+  "headless", "phantomjs", "playwright", "puppeteer", "selenium",
+  "zgrab", "censys", "shodan", "masscan", "nuclei", "nikto", "sqlmap", "wpscan",
+  "httpx", "aiohttp", "axios/", "node-fetch", "undici", "okhttp", "java/",
+  "python/", "ruby", "perl", "scrapy", "libwww", "lwp-", "postman", "insomnia",
+  "whatsapp", "telegram", "discord", "slack", "apachebench", "k6/",
 ];
 
 function isBot(ua: string): boolean {
-  const lower = ua.toLowerCase();
+  const trimmed = ua.trim();
+  if (!trimmed) return true;
+  const lower = trimmed.toLowerCase();
+  // Bare "Mozilla/5.0" with no OS/platform details is virtually always a scanner/scraper.
+  if (lower === "mozilla/5.0" || lower === "mozilla/4.0") return true;
   return BOT_UA.some((b) => lower.includes(b));
 }
 
@@ -76,6 +86,7 @@ function isPrefetch(headers: Record<string, string[]> | undefined): boolean {
 
 function isScanner(path: string): boolean {
   const lower = path.toLowerCase();
+  if (lower.endsWith(".php")) return true;
   return SCANNER_PATHS.some((p) => lower === p || lower.startsWith(p.endsWith("/") ? p : `${p}/`) || (p.endsWith("/") && lower === p.slice(0, -1)));
 }
 
@@ -97,11 +108,14 @@ function normalisePath(uri: string): string {
   return path || "/";
 }
 
-/** Extract the domain from a Referer header value. */
-function referrerDomain(raw: string): string {
+/** Extract the external domain from a Referer header value (returns "" for self-referrals). */
+function referrerDomain(raw: string, requestHost: string): string {
   if (!raw) return "";
   try {
-    return new URL(raw).hostname;
+    const refHost = new URL(raw).hostname.toLowerCase();
+    const stripWww = (h: string) => h.replace(/^www\./, "");
+    if (requestHost && stripWww(refHost) === stripWww(requestHost.toLowerCase())) return "";
+    return refHost;
   } catch {
     return "";
   }
@@ -139,6 +153,7 @@ async function analyticsIngest(params: Params, ctx: Context) {
       status?: number;
       request?: {
         method?: string;
+        host?: string;
         uri?: string;
         remote_ip?: string;
         client_ip?: string;
@@ -167,7 +182,7 @@ async function analyticsIngest(params: Params, ctx: Context) {
       at,
       path: path.slice(0, 500),
       ip: String(e.request.client_ip ?? e.request.remote_ip ?? ""),
-      referrer: referrerDomain(header(headers, "Referer")).slice(0, 253),
+      referrer: referrerDomain(header(headers, "Referer"), String(e.request.host ?? "")).slice(0, 253),
       country: countryCode(headers),
       userAgent: ua.slice(0, 200),
     });

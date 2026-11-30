@@ -6,7 +6,7 @@ import geoip from "geoip-country";
 import { agent } from "./agent";
 import { db } from "./db";
 import { readState, writeState } from "./panel-state";
-import { listProjects } from "./projects";
+import { getProjectBySlug, listProjects } from "./projects";
 import { parseUserAgent } from "./ua";
 
 const MINUTE = 60_000;
@@ -108,14 +108,32 @@ interface ClientKey {
   os: string;
 }
 
+function stripWww(host: string): string {
+  return host.trim().toLowerCase().replace(/^www\./, "");
+}
+
+function ownHostSet(projectId: number): Set<string> {
+  const rows = db()
+    .prepare("SELECT host FROM project_domains WHERE project_id = ?")
+    .all(projectId) as { host: string }[];
+  return new Set(rows.map((r) => stripWww(r.host)));
+}
+
+function normaliseReferrer(raw: string, ownHosts: Set<string>): string {
+  if (!raw) return "";
+  return ownHosts.has(stripWww(raw)) ? "" : raw;
+}
+
 function upsertBatch(projectId: number, events: RawEvent[], now: number): void {
   const hourly = new Map<number, { views: number; newVisitors: number }>();
   const groups = new Map<string, { key: BucketKey; views: number; newVisitors: number }>();
   const clients = new Map<string, { key: ClientKey; views: number; newVisitors: number }>();
+  const ownHosts = ownHostSet(projectId);
 
   for (const e of events) {
     const bucket = Math.floor(e.at / HOUR) * HOUR;
     const country = (e.country || countryFromIp(e.ip)).toUpperCase();
+    const referrer = normaliseReferrer(e.referrer, ownHosts);
     const ipHash = hashIp(e.ip, now);
 
     let hourEntry = hourly.get(bucket);
@@ -128,10 +146,10 @@ function upsertBatch(projectId: number, events: RawEvent[], now: number): void {
       hourEntry.newVisitors++;
     }
 
-    const groupKey = `${bucket}\0${e.path}\0${e.referrer}\0${country}`;
+    const groupKey = `${bucket}\0${e.path}\0${referrer}\0${country}`;
     let group = groups.get(groupKey);
     if (!group) {
-      group = { key: { projectId, bucket, path: e.path, referrer: e.referrer, country }, views: 0, newVisitors: 0 };
+      group = { key: { projectId, bucket, path: e.path, referrer, country }, views: 0, newVisitors: 0 };
       groups.set(groupKey, group);
     }
     group.views++;
@@ -384,7 +402,19 @@ export function analyticsOverview(projectId: number, range: AnalyticsRange, now 
     .all(...w.args) as unknown as TopEntry[];
 
   const topReferrers = db()
-    .prepare(`SELECT CASE WHEN referrer = '' THEN 'Direct' ELSE referrer END AS label, SUM(views) AS views, SUM(visitors) AS visitors FROM analytics_events WHERE ${w.sql} GROUP BY referrer ORDER BY views DESC LIMIT 10`)
+    .prepare(
+      `SELECT CASE
+                WHEN referrer = '' OR EXISTS (
+                  SELECT 1 FROM project_domains d
+                  WHERE d.project_id = analytics_events.project_id
+                    AND (d.host = analytics_events.referrer OR 'www.' || d.host = analytics_events.referrer OR d.host = 'www.' || analytics_events.referrer)
+                ) THEN 'Direct'
+                ELSE referrer
+              END AS label,
+              SUM(views) AS views, SUM(visitors) AS visitors
+       FROM analytics_events WHERE ${w.sql}
+       GROUP BY label ORDER BY views DESC LIMIT 10`,
+    )
     .all(...w.args) as unknown as TopEntry[];
 
   const topCountries = db()
@@ -497,7 +527,19 @@ export function globalAnalyticsOverview(range: AnalyticsRange, now = Date.now())
     .all(sinceBucket) as unknown as { slug: string; path: string; views: number; visitors: number }[];
 
   const topReferrers = db()
-    .prepare("SELECT CASE WHEN referrer = '' THEN 'Direct' ELSE referrer END AS label, SUM(views) AS views, SUM(visitors) AS visitors FROM analytics_events WHERE bucket >= ? GROUP BY referrer ORDER BY views DESC LIMIT 10")
+    .prepare(
+      `SELECT CASE
+                WHEN referrer = '' OR EXISTS (
+                  SELECT 1 FROM project_domains d
+                  WHERE d.project_id = analytics_events.project_id
+                    AND (d.host = analytics_events.referrer OR 'www.' || d.host = analytics_events.referrer OR d.host = 'www.' || analytics_events.referrer)
+                ) THEN 'Direct'
+                ELSE referrer
+              END AS label,
+              SUM(views) AS views, SUM(visitors) AS visitors
+       FROM analytics_events WHERE bucket >= ?
+       GROUP BY label ORDER BY views DESC LIMIT 10`,
+    )
     .all(sinceBucket) as unknown as TopEntry[];
 
   const topCountries = db()
@@ -583,7 +625,7 @@ export interface LiveSnapshot {
   recent: LiveVisit[];
 }
 
-export function buildLiveSnapshot(events: RawEvent[], now = Date.now()): LiveSnapshot {
+export function buildLiveSnapshot(events: RawEvent[], now = Date.now(), ownHosts = new Set<string>()): LiveSnapshot {
   const windowStart = now - LIVE_WINDOW_MS;
   const recentEvents = events
     .filter((e) => e.at >= windowStart && e.at <= now + MINUTE)
@@ -618,7 +660,7 @@ export function buildLiveSnapshot(events: RawEvent[], now = Date.now()): LiveSna
       recent.push({
         at: e.at,
         path: e.path,
-        referrer: e.referrer || "Direct",
+        referrer: normaliseReferrer(e.referrer, ownHosts) || "Direct",
         country: (e.country || countryFromIp(e.ip)).toUpperCase() || "Unknown",
       });
     }
@@ -645,5 +687,6 @@ export async function fetchLiveAnalytics(slug: string, now = Date.now(), exclude
     "analytics.ingest",
     { slug, since: now - LIVE_WINDOW_MS, limit: 2000, excludeScanners },
   );
-  return buildLiveSnapshot(events, now);
+  const project = getProjectBySlug(slug);
+  return buildLiveSnapshot(events, now, project ? ownHostSet(project.id) : new Set());
 }

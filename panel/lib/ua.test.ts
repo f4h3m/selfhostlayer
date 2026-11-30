@@ -28,5 +28,6 @@ describe("parseUserAgent", () => {
     ).toEqual({ device: "Desktop", browser: "Firefox", os: "Linux" });
 
     expect(parseUserAgent("")).toEqual({ device: "Unknown", browser: "Unknown", os: "Unknown" });
+    expect(parseUserAgent("CustomClient/1.0")).toEqual({ device: "Unknown", browser: "Other", os: "Other" });
   });
 });
