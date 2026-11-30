@@ -2,6 +2,7 @@
 // agent's analytics.ingest action) and stores hourly aggregates in SQLite.
 // Queried by the Analytics page for time series, top pages, referrers and countries.
 import { createHash } from "node:crypto";
+import geoip from "geoip-country";
 import { agent } from "./agent";
 import { db } from "./db";
 import { readState, writeState } from "./panel-state";
@@ -40,6 +41,13 @@ function hashIp(ip: string, now = Date.now()): string {
     state.saltDay = today;
   }
   return createHash("sha256").update(`${ip}:${state.salt}`).digest("hex").slice(0, 16);
+}
+
+export function countryFromIp(ip: string): string {
+  if (!ip) return "";
+  const clean = ip.includes(".") && ip.includes(":") && !ip.startsWith("::") ? ip.split(":")[0]! : ip;
+  const hit = geoip.lookup(clean);
+  return hit?.country ? hit.country.toUpperCase() : "";
 }
 
 function getLastSince(slug: string): number {
@@ -133,7 +141,7 @@ export async function ingestProject(projectId: number, slug: string, now = Date.
 
   for (const e of fresh) {
     const bucket = Math.floor(e.at / HOUR) * HOUR;
-    const country = (e.country ?? "").toUpperCase();
+    const country = (e.country || countryFromIp(e.ip)).toUpperCase();
     const ipHash = hashIp(e.ip, now);
 
     let hourEntry = hourly.get(bucket);

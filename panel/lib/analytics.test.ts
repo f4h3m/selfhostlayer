@@ -8,7 +8,7 @@ process.env.LAYER_FAKE_AGENT = "1";
 
 const { db } = await import("./db");
 const { readState } = await import("./panel-state");
-const { analyticsOverview, analyticsSummary, ingestAnalytics, ingestProject } = await import("./analytics");
+const { analyticsOverview, analyticsSummary, countryFromIp, ingestAnalytics, ingestProject } = await import("./analytics");
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -87,5 +87,14 @@ describe("analytics", () => {
     expect(overview.totalViews).toBe(0);
     expect(overview.totalVisitors).toBe(0);
     expect(overview.timeSeries).toEqual([]);
+  });
+
+  it("resolves country codes from public IPs and ignores private/empty IPs", () => {
+    expect(countryFromIp("8.8.8.8")).toBe("US");
+    expect(countryFromIp("8.8.8.8:443")).toBe("US");
+    expect(countryFromIp("103.115.24.1")).toBe("BD");
+    expect(countryFromIp("::ffff:8.8.8.8")).toBe("US");
+    expect(countryFromIp("127.0.0.1")).toBe("");
+    expect(countryFromIp("")).toBe("");
   });
 });

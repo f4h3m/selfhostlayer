@@ -57,7 +57,7 @@ function isPrefetch(headers: Record<string, string[]> | undefined): boolean {
 
 function isPageView(status: number, method: string, path: string, ua: string, headers: Record<string, string[]> | undefined): boolean {
   if (method && method.toUpperCase() !== "GET") return false;
-  if (status < 200 || status >= 400) return false;
+  if (!((status >= 200 && status < 300) || status === 304)) return false;
   if (ASSET_EXT.test(path)) return false;
   if (SKIP_PREFIX.some((p) => path === p || path.startsWith(p))) return false;
   if (isPrefetch(headers)) return false;

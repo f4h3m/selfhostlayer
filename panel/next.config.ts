@@ -14,6 +14,8 @@ const base: NextConfig = {
   poweredByHeader: false,
   // The agent client and validators are TypeScript source in the monorepo.
   transpilePackages: ["@layer/protocol"],
+  // geoip-country resolves its binary data files relative to __dirname.
+  serverExternalPackages: ["geoip-country"],
   // Local `next dev` state (DB, key, setup token) must never ship in a release.
   outputFileTracingExcludes: { "*": [".dev/**", "scripts/**", "**/*.test.ts"] },
   async headers() {

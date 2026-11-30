@@ -44,6 +44,7 @@ describe("analytics.ingest", () => {
       logEntry({ ts: 1798500004, uri: "/api/collect", method: "POST" }), // API & POST -> filtered
       logEntry({ ts: 1798500005, uri: "/contact", method: "POST" }), // non-GET -> filtered
       logEntry({ ts: 1798500006, uri: "/about", status: 404 }), // 4xx -> filtered
+      logEntry({ ts: 1798500006.5, uri: "/wp-admin", status: 301 }), // redirect -> filtered
       logEntry({ ts: 1798500007, uri: "/docs", headers: { "User-Agent": ["Mozilla/5.0"], "Next-Router-Prefetch": ["1"] } }), // prefetch -> filtered
       logEntry({ ts: 1798500008, uri: "/docs", headers: { "User-Agent": ["Googlebot/2.1"] } }), // bot -> filtered
       logEntry({ ts: 1798500009, uri: "/docs#section", ip: "198.51.100.4", headers: { "User-Agent": ["Mozilla/5.0"], "Cf-Ipcountry": ["XX"] } }),
