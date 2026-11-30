@@ -12,7 +12,7 @@
     "@dicebear/styles": "^10.6.0",
     "@layer/protocol": "0.0.0",
     "lucide-react": "^1.66.0",
-    "next": "^16.4.3",
+    "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "uqr": "^0.1.3"
