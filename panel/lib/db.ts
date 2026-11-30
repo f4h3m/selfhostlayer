@@ -407,6 +407,29 @@ export const MIGRATIONS = [
         OR LOWER(path) LIKE '/wp/%'
         OR LOWER(path) LIKE '/wordpress/%'
       );`,
+  // Clean up non-WordPress catch-all 200 probe paths (/administrator, /v2/keys, /storage/*, opcache-status, pprof, etc.) and low-count /mcp or /backup probes.
+  `DELETE FROM analytics_events
+    WHERE project_id IN (SELECT id FROM projects WHERE COALESCE(catalog_app, '') != 'wordpress')
+      AND (
+        LOWER(path) = '/administrator' OR LOWER(path) LIKE '/administrator/%'
+        OR LOWER(path) = '/v2/keys' OR LOWER(path) LIKE '/v2/keys/%'
+        OR LOWER(path) LIKE '/storage/sessions%'
+        OR LOWER(path) LIKE '/storage/framework%'
+        OR LOWER(path) IN ('/php-opcache-status', '/opcache-status', '/server-status')
+        OR LOWER(path) = '/debug/pprof' OR LOWER(path) LIKE '/debug/pprof/%'
+        OR LOWER(path) = '/telescope' OR LOWER(path) LIKE '/telescope/%'
+        OR LOWER(path) = '/horizon' OR LOWER(path) LIKE '/horizon/%'
+        OR LOWER(path) = '/swagger' OR LOWER(path) LIKE '/swagger/%' OR LOWER(path) LIKE '/swagger-ui%'
+        OR (
+          LOWER(path) IN ('/mcp', '/backup')
+          AND (
+            SELECT COALESCE(SUM(e2.views), 0)
+              FROM analytics_events e2
+             WHERE e2.project_id = analytics_events.project_id
+               AND LOWER(e2.path) = LOWER(analytics_events.path)
+          ) <= 3
+        )
+      );`,
 ];
 
 function open(): DatabaseSync {

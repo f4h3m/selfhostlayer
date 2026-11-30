@@ -209,7 +209,8 @@ export async function ingestAnalytics(now = Date.now()): Promise<void> {
   for (const p of projects) {
     try {
       const excludeScanners = !(p.source === "site" && p.catalogApp === "wordpress");
-      await ingestProject(p.id, p.slug, now, excludeScanners);
+      const isSpa = p.runtime.kind === "static" && p.runtime.spa === true;
+      await ingestProject(p.id, p.slug, now, excludeScanners, isSpa);
     } catch (err) {
       console.error(`analytics: ingest failed for ${p.slug}:`, (err as Error).message);
     }
@@ -221,11 +222,11 @@ export async function ingestAnalytics(now = Date.now()): Promise<void> {
   }
 }
 
-export async function ingestProject(projectId: number, slug: string, now = Date.now(), excludeScanners = true): Promise<void> {
+export async function ingestProject(projectId: number, slug: string, now = Date.now(), excludeScanners = true, isSpa = false): Promise<void> {
   const since = getLastSince(slug);
   const { events } = await agent<{ slug: string; events: RawEvent[] }>(
     "analytics.ingest",
-    { slug, since, limit: 5000, excludeScanners },
+    { slug, since, limit: 5000, excludeScanners, isSpa, now },
   );
   const fresh = events.filter((e) => e.at > since);
   if (fresh.length === 0) return;
@@ -682,10 +683,10 @@ export function buildLiveSnapshot(events: RawEvent[], now = Date.now(), ownHosts
   };
 }
 
-export async function fetchLiveAnalytics(slug: string, now = Date.now(), excludeScanners = true): Promise<LiveSnapshot> {
+export async function fetchLiveAnalytics(slug: string, now = Date.now(), excludeScanners = true, isSpa = false): Promise<LiveSnapshot> {
   const { events } = await agent<{ slug: string; events: RawEvent[] }>(
     "analytics.ingest",
-    { slug, since: now - LIVE_WINDOW_MS, limit: 2000, excludeScanners },
+    { slug, since: now - LIVE_WINDOW_MS, limit: 2000, excludeScanners, isSpa, now },
   );
   const project = getProjectBySlug(slug);
   return buildLiveSnapshot(events, now, project ? ownHostSet(project.id) : new Set());

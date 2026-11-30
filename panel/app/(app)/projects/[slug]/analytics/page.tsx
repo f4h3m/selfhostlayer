@@ -119,9 +119,10 @@ export default async function AnalyticsPage({
   };
   const now = Date.now();
   const excludeScanners = !(project.source === "site" && project.catalogApp === "wordpress");
+  const isSpa = project.runtime.kind === "static" && project.runtime.spa === true;
   const [data, live] = await Promise.all([
     Promise.resolve(analyticsOverview(project.id, range, now, filters)),
-    fetchLiveAnalytics(project.slug, now, excludeScanners).catch(() => null),
+    fetchLiveAnalytics(project.slug, now, excludeScanners, isSpa).catch(() => null),
   ]);
   const base = `/projects/${project.slug}/analytics`;
 

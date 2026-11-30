@@ -205,7 +205,7 @@ describe("analytics", () => {
 
   it("cleans up evasion paths in DB migration without deleting /2025, /v2e, or WordPress paths", () => {
     const mem = new DatabaseSync(":memory:");
-    for (let i = 0; i < MIGRATIONS.length - 1; i++) {
+    for (let i = 0; i < MIGRATIONS.length - 2; i++) {
       mem.exec(MIGRATIONS[i]!);
     }
 
@@ -235,13 +235,67 @@ describe("analytics", () => {
     ins.run(wpId, "/wp");
     ins.run(wpId, "/wordpress/admin");
 
-    mem.exec(MIGRATIONS[MIGRATIONS.length - 1]!);
+    mem.exec(MIGRATIONS[MIGRATIONS.length - 2]!);
 
     const appPaths = (mem.prepare("SELECT path FROM analytics_events WHERE project_id = ? ORDER BY path").all(appId) as { path: string }[]).map((r) => r.path);
     expect(appPaths).toEqual(["/2025", "/blog/2025-recap", "/pricing", "/v2e"]);
 
     const wpPaths = (mem.prepare("SELECT path FROM analytics_events WHERE project_id = ? ORDER BY path").all(wpId) as { path: string }[]).map((r) => r.path);
     expect(wpPaths).toEqual(["/wordpress/admin", "/wp"]);
+    mem.close();
+  });
+
+  it("cleans up catch-all probe paths and low-count /mcp or /backup rows while keeping high-traffic /mcp routes", () => {
+    const mem = new DatabaseSync(":memory:");
+    for (let i = 0; i < MIGRATIONS.length - 1; i++) {
+      mem.exec(MIGRATIONS[i]!);
+    }
+
+    const spaId = Number(
+      mem
+        .prepare(
+          `INSERT INTO projects (slug, repo_owner, repo_name, branch, framework, package_manager, node_version, runtime, domains, created_at)
+           VALUES ('spa', 'owner', 'spa', 'main', 'vite', 'npm', '22', '{"kind":"static","outputDir":"dist","spa":true}', '["spa.test"]', 1000)`,
+        )
+        .run().lastInsertRowid,
+    );
+    const mcpAppId = Number(
+      mem
+        .prepare(
+          `INSERT INTO projects (slug, repo_owner, repo_name, branch, framework, package_manager, node_version, runtime, domains, created_at)
+           VALUES ('mcpapp', 'owner', 'mcpapp', 'main', 'nextjs', 'npm', '22', '{}', '["mcp.test"]', 1000)`,
+        )
+        .run().lastInsertRowid,
+    );
+    const wpId = Number(
+      mem
+        .prepare(
+          `INSERT INTO projects (slug, repo_owner, repo_name, branch, framework, package_manager, node_version, runtime, domains, source, catalog_app, created_at)
+           VALUES ('wp', 'owner', 'wp', 'main', 'php', 'npm', '22', '{}', '["wp.test"]', 'site', 'wordpress', 1000)`,
+        )
+        .run().lastInsertRowid,
+    );
+
+    const ins = mem.prepare(
+      "INSERT INTO analytics_events (project_id, bucket, path, referrer, country, views, visitors) VALUES (?, ?, ?, '', '', ?, ?)",
+    );
+    for (const p of ["/administrator", "/v2/keys", "/storage/sessions", "/storage/framework/sessions", "/php-opcache-status", "/opcache-status", "/debug/pprof", "/telescope", "/horizon", "/server-status", "/swagger-ui", "/mcp", "/backup"]) {
+      ins.run(spaId, 1000, p, 1, 1);
+    }
+    ins.run(spaId, 1000, "/", 24, 20);
+    ins.run(mcpAppId, 1000, "/mcp", 12, 10);
+    ins.run(wpId, 1000, "/administrator", 2, 2);
+
+    mem.exec(MIGRATIONS[MIGRATIONS.length - 1]!);
+
+    const spaPaths = (mem.prepare("SELECT path FROM analytics_events WHERE project_id = ? ORDER BY path").all(spaId) as { path: string }[]).map((r) => r.path);
+    expect(spaPaths).toEqual(["/"]);
+
+    const mcpPaths = (mem.prepare("SELECT path FROM analytics_events WHERE project_id = ? ORDER BY path").all(mcpAppId) as { path: string }[]).map((r) => r.path);
+    expect(mcpPaths).toEqual(["/mcp"]);
+
+    const wpPaths = (mem.prepare("SELECT path FROM analytics_events WHERE project_id = ? ORDER BY path").all(wpId) as { path: string }[]).map((r) => r.path);
+    expect(wpPaths).toEqual(["/administrator"]);
     mem.close();
   });
 });
