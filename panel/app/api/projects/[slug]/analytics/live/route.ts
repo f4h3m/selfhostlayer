@@ -38,7 +38,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         if (stopped || inFlight) return;
         inFlight = true;
         try {
-          const snap = await fetchLiveAnalytics(project.slug);
+          const excludeScanners = !(project.source === "site" && project.catalogApp === "wordpress");
+          const snap = await fetchLiveAnalytics(project.slug, Date.now(), excludeScanners);
           // Compare content excluding `at` so idle clients don't receive redundant redraws.
           const fingerprint = JSON.stringify({
             v: snap.activeVisitors,

@@ -56,11 +56,19 @@ describe("analytics.ingest", () => {
       logEntry({ ts: 1798500008.35, uri: "/perl.alfa" }), // non-HTML probe extension -> filtered
       logEntry({ ts: 1798500008.36, uri: "/gecko.phpa" }), // .php* probe extension -> filtered
       logEntry({ ts: 1798500008.37, uri: "/.stripe" }), // dotfile probe -> filtered
+      logEntry({ ts: 1798500008.371, uri: "//wp" }), // double-slash evasion -> filtered
+      logEntry({ ts: 1798500008.372, uri: "//blog" }), // double-slash evasion -> filtered
+      logEntry({ ts: 1798500008.3725, uri: "/%2f%2fblog" }), // encoded double-slash evasion -> filtered
+      logEntry({ ts: 1798500008.373, uri: "/%2Egit/index" }), // encoded dot -> filtered
+      logEntry({ ts: 1798500008.374, uri: "/%252Egit/config" }), // double-encoded dot -> filtered
+      logEntry({ ts: 1798500008.375, uri: "/wp" }), // WordPress probe -> filtered
+      logEntry({ ts: 1798500008.376, uri: "/wordpress/wp-login.php" }), // WordPress subdir probe -> filtered
       logEntry({ ts: 1798500008.38, uri: "/sites/default/files" }), // scanner dir -> filtered
       logEntry({ ts: 1798500008.39, uri: "/docs", headers: { "User-Agent": [CHROME_UA], Accept: ["*/*"] } }), // non-HTML Accept -> filtered
       logEntry({ ts: 1798500008.4, uri: "/.env" }), // scanner -> filtered
       logEntry({ ts: 1798500008.5, uri: "/.well-known/security.txt" }), // scanner/meta -> filtered
       logEntry({ ts: 1798500009, host: "www.piqo.app", uri: "/docs#section", ip: "198.51.100.4", headers: { "User-Agent": [CHROME_UA], Accept: ["*/*"], Rsc: ["1"], Referer: ["https://piqo.app/"], "Cf-Ipcountry": ["XX"] } }),
+      logEntry({ ts: 1798500010, uri: "/blog/2025-v2e", ip: "198.51.100.5" }),
       "not json",
     ];
     writeFileSync(log, lines.join("\n") + "\n");
@@ -70,6 +78,7 @@ describe("analytics.ingest", () => {
     expect(res.events).toEqual([
       { at: 1798500001000, path: "/pricing", ip: "203.0.113.7", referrer: "google.com", country: "US", userAgent: CHROME_UA },
       { at: 1798500009000, path: "/docs", ip: "198.51.100.4", referrer: "", country: "", userAgent: CHROME_UA },
+      { at: 1798500010000, path: "/blog/2025-v2e", ip: "198.51.100.5", referrer: "", country: "", userAgent: CHROME_UA },
     ]);
   });
 

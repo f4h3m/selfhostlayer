@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { config } from "./config";
 
-const MIGRATIONS = [
+export const MIGRATIONS = [
   `CREATE TABLE users (
      id INTEGER PRIMARY KEY,
      email TEXT NOT NULL UNIQUE,
@@ -395,6 +395,17 @@ const MIGRATIONS = [
         OR path = '/vendor' OR path LIKE '/vendor/%'
         OR path LIKE '/sites/default%'
         OR path LIKE '/admin/controller%'
+      );`,
+  // Clean up double-slash (//wp, //blog) and percent-encoded (/%2Egit, /%252Egit) evasion paths.
+  `DELETE FROM analytics_events
+    WHERE project_id IN (SELECT id FROM projects WHERE COALESCE(catalog_app, '') != 'wordpress')
+      AND (
+        INSTR(path, '//') > 0
+        OR INSTR(LOWER(path), '%2e') > 0
+        OR INSTR(path, '%25') > 0
+        OR LOWER(path) IN ('/wp', '/wordpress')
+        OR LOWER(path) LIKE '/wp/%'
+        OR LOWER(path) LIKE '/wordpress/%'
       );`,
 ];
 

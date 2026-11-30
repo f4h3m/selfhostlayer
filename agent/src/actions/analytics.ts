@@ -27,6 +27,8 @@ const SKIP_PREFIX = ["/_next/", "/static/", "/__nextjs", "/api/", "/favicon", "/
 
 /** Common automated vulnerability scanner / probe paths (skipped for non-WordPress apps). */
 const SCANNER_PATHS = [
+  "/wp",
+  "/wordpress",
   "/wp-admin",
   "/wp-login.php",
   "/wp-content/",
@@ -90,7 +92,10 @@ function isPrefetch(headers: Record<string, string[]> | undefined): boolean {
   return false;
 }
 
-function isScanner(path: string): boolean {
+function isScanner(rawPath: string, path: string): boolean {
+  const rawLower = rawPath.toLowerCase();
+  // Double slashes (//wp, //blog, /%2f%2f) and percent-encoded dots/double-encodings (%2e, %25) are scanner evasions.
+  if (rawLower.includes("//") || rawLower.includes("%2f%2f") || rawLower.includes("%2e") || rawLower.includes("%25")) return true;
   const lower = path.toLowerCase();
   // Any hidden dotfile/dotdir segment (e.g. /.env, /.git, /.stripe, /.well-known).
   if (/\/\.[^/]+/.test(lower)) return true;
@@ -107,21 +112,35 @@ function isNonHtmlFetch(headers: Record<string, string[]> | undefined): boolean 
   return true;
 }
 
-function isPageView(status: number, method: string, path: string, ua: string, headers: Record<string, string[]> | undefined, excludeScanners: boolean): boolean {
+function isPageView(status: number, method: string, rawPath: string, path: string, ua: string, headers: Record<string, string[]> | undefined, excludeScanners: boolean): boolean {
   if (method && method.toUpperCase() !== "GET") return false;
   if (!((status >= 200 && status < 300) || status === 304)) return false;
   if (ASSET_EXT.test(path)) return false;
   if (SKIP_PREFIX.some((p) => path === p || path.startsWith(p))) return false;
-  if (excludeScanners && isScanner(path)) return false;
+  if (excludeScanners && isScanner(rawPath, path)) return false;
   if (isPrefetch(headers)) return false;
   if (isNonHtmlFetch(headers)) return false;
   if (isBot(ua)) return false;
   return true;
 }
 
-/** Strip query string and fragment; normalise trailing slash. */
-function normalisePath(uri: string): string {
-  let path = uri.split("?")[0]!.split("#")[0]!;
+/** Strip query string and fragment, decode up to 2 passes, collapse slashes, and normalise trailing slash. */
+function rawUriPath(uri: string): string {
+  return uri.split("?")[0]!.split("#")[0]!;
+}
+
+function normalisePath(rawPath: string): string {
+  let path = rawPath;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const dec = decodeURIComponent(path);
+      if (dec === path) break;
+      path = dec;
+    } catch {
+      break;
+    }
+  }
+  path = path.replace(/\/{2,}/g, "/");
   if (path !== "/" && path.endsWith("/")) path = path.slice(0, -1);
   return path || "/";
 }
@@ -188,13 +207,14 @@ async function analyticsIngest(params: Params, ctx: Context) {
     if (at <= since) continue;
 
     const uri = String(e.request.uri ?? "");
-    const path = normalisePath(uri);
+    const rawPath = rawUriPath(uri);
+    const path = normalisePath(rawPath);
     const method = String(e.request.method ?? "");
     const headers = e.request.headers;
     const ua = header(headers, "User-Agent");
     const status = e.status ?? 0;
 
-    if (!isPageView(status, method, path, ua, headers, excludeScanners)) continue;
+    if (!isPageView(status, method, rawPath, path, ua, headers, excludeScanners)) continue;
 
     events.push({
       at,

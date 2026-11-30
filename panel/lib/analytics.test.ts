@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 process.env.LAYER_DB = join(mkdtempSync(join(tmpdir(), "layer-analytics-")), "panel.db");
 process.env.LAYER_FAKE_AGENT = "1";
 
-const { db } = await import("./db");
+const { db, MIGRATIONS } = await import("./db");
 const { readState } = await import("./panel-state");
 const {
   analyticsOverview,
@@ -200,5 +201,47 @@ describe("analytics", () => {
     const spike = trafficSpikeStats(projectId, now);
     expect(spike.baselineHourlyAvg).toBe(10);
     expect(spike.currentHourViews).toBe(2);
+  });
+
+  it("cleans up evasion paths in DB migration without deleting /2025, /v2e, or WordPress paths", () => {
+    const mem = new DatabaseSync(":memory:");
+    for (let i = 0; i < MIGRATIONS.length - 1; i++) {
+      mem.exec(MIGRATIONS[i]!);
+    }
+
+    const appId = Number(
+      mem
+        .prepare(
+          `INSERT INTO projects (slug, repo_owner, repo_name, branch, framework, package_manager, node_version, runtime, domains, created_at)
+           VALUES ('spa', 'owner', 'spa', 'main', 'nextjs', 'npm', '22', '{}', '["spa.test"]', 1000)`,
+        )
+        .run().lastInsertRowid,
+    );
+    const wpId = Number(
+      mem
+        .prepare(
+          `INSERT INTO projects (slug, repo_owner, repo_name, branch, framework, package_manager, node_version, runtime, domains, source, catalog_app, created_at)
+           VALUES ('wp', 'owner', 'wp', 'main', 'php', 'npm', '22', '{}', '["wp.test"]', 'site', 'wordpress', 1000)`,
+        )
+        .run().lastInsertRowid,
+    );
+
+    const ins = mem.prepare(
+      "INSERT INTO analytics_events (project_id, bucket, path, referrer, country, views, visitors) VALUES (?, 1000, ?, '', '', 1, 1)",
+    );
+    for (const p of ["//wp", "/foo//bar", "/%2Egit/index", "/%252Egit/config", "/wp", "/wp/login", "/wordpress", "/wordpress/admin", "/2025", "/blog/2025-recap", "/v2e", "/pricing"]) {
+      ins.run(appId, p);
+    }
+    ins.run(wpId, "/wp");
+    ins.run(wpId, "/wordpress/admin");
+
+    mem.exec(MIGRATIONS[MIGRATIONS.length - 1]!);
+
+    const appPaths = (mem.prepare("SELECT path FROM analytics_events WHERE project_id = ? ORDER BY path").all(appId) as { path: string }[]).map((r) => r.path);
+    expect(appPaths).toEqual(["/2025", "/blog/2025-recap", "/pricing", "/v2e"]);
+
+    const wpPaths = (mem.prepare("SELECT path FROM analytics_events WHERE project_id = ? ORDER BY path").all(wpId) as { path: string }[]).map((r) => r.path);
+    expect(wpPaths).toEqual(["/wordpress/admin", "/wp"]);
+    mem.close();
   });
 });
