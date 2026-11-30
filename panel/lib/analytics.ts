@@ -313,3 +313,94 @@ export function analyticsSummary(projectId: number, now = Date.now()): { views: 
   if (row.views === 0 && row.visitors === 0) return null;
   return row;
 }
+
+// ── Live (last 5 minutes) ───────────────────────────────────────────
+
+const MINUTE = 60_000;
+export const LIVE_WINDOW_MS = 5 * MINUTE;
+
+export interface LiveVisit {
+  at: number;
+  path: string;
+  referrer: string;
+  country: string;
+}
+
+export interface LiveSnapshot {
+  at: number;
+  activeVisitors: number;
+  viewsLast5m: number;
+  perMinute: { at: number; views: number }[];
+  activePages: { path: string; views: number; visitors: number }[];
+  recent: LiveVisit[];
+}
+
+/**
+ * Pure aggregator for the real-time 5-minute live view. Never exposes raw IPs
+ * (visitors are deduplicated via daily-salted IP hashes) and never writes to DB.
+ */
+export function buildLiveSnapshot(events: RawEvent[], now = Date.now()): LiveSnapshot {
+  const windowStart = now - LIVE_WINDOW_MS;
+  const recentEvents = events
+    .filter((e) => e.at >= windowStart && e.at <= now + MINUTE)
+    .sort((a, b) => b.at - a.at);
+
+  const uniqueVisitors = new Set<string>();
+  const currentMin = Math.floor(now / MINUTE) * MINUTE;
+  const minuteCounts = new Map<number, number>();
+  for (let i = 4; i >= 0; i--) minuteCounts.set(currentMin - i * MINUTE, 0);
+
+  const pageMap = new Map<string, { views: number; ips: Set<string> }>();
+  const recent: LiveVisit[] = [];
+
+  for (const e of recentEvents) {
+    const ipHash = hashIp(e.ip, now);
+    uniqueVisitors.add(ipHash);
+
+    const minBucket = Math.floor(e.at / MINUTE) * MINUTE;
+    if (minuteCounts.has(minBucket)) {
+      minuteCounts.set(minBucket, minuteCounts.get(minBucket)! + 1);
+    }
+
+    let page = pageMap.get(e.path);
+    if (!page) {
+      page = { views: 0, ips: new Set() };
+      pageMap.set(e.path, page);
+    }
+    page.views++;
+    page.ips.add(ipHash);
+
+    if (recent.length < 15) {
+      recent.push({
+        at: e.at,
+        path: e.path,
+        referrer: e.referrer || "Direct",
+        country: (e.country || countryFromIp(e.ip)).toUpperCase() || "Unknown",
+      });
+    }
+  }
+
+  const perMinute = [...minuteCounts.entries()].map(([at, views]) => ({ at, views }));
+  const activePages = [...pageMap.entries()]
+    .map(([path, p]) => ({ path, views: p.views, visitors: p.ips.size }))
+    .sort((a, b) => b.views - a.views || b.visitors - a.visitors)
+    .slice(0, 6);
+
+  return {
+    at: now,
+    activeVisitors: uniqueVisitors.size,
+    viewsLast5m: recentEvents.length,
+    perMinute,
+    activePages,
+    recent,
+  };
+}
+
+/** Fetches the last 5 minutes of page views from the agent and builds a live snapshot. */
+export async function fetchLiveAnalytics(slug: string, now = Date.now()): Promise<LiveSnapshot> {
+  const { events } = await agent<{ slug: string; events: RawEvent[] }>(
+    "analytics.ingest",
+    { slug, since: now - LIVE_WINDOW_MS, limit: 2000 },
+  );
+  return buildLiveSnapshot(events, now);
+}

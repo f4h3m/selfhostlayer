@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
+import { LiveAnalytics } from "@/components/live-analytics";
 import { CARD, Empty, PageHeader, Section, Segmented, Stats, TableHead, TableRow } from "@/components/page";
 import { UsageChart } from "@/components/usage-chart";
-import { analyticsOverview, type AnalyticsRange } from "@/lib/analytics";
+import { analyticsOverview, fetchLiveAnalytics, type AnalyticsRange } from "@/lib/analytics";
 import { getProjectBySlug } from "@/lib/projects";
 import { requireUser } from "@/lib/session";
 
@@ -41,7 +42,10 @@ export default async function AnalyticsPage({
   const sp = await searchParams;
   const range: AnalyticsRange = RANGES.includes(sp.range as AnalyticsRange) ? (sp.range as AnalyticsRange) : "24h";
   const now = Date.now();
-  const data = analyticsOverview(project.id, range, now);
+  const [data, live] = await Promise.all([
+    Promise.resolve(analyticsOverview(project.id, range, now)),
+    fetchLiveAnalytics(project.slug, now).catch(() => null),
+  ]);
   const base = `/projects/${project.slug}/analytics`;
 
   const rangeMs = range === "24h" ? 86_400_000 : range === "7d" ? 7 * 86_400_000 : 30 * 86_400_000;
@@ -77,6 +81,8 @@ export default async function AnalyticsPage({
           { label: "Views / visitor", value: viewsPerVisitor, detail: "Average pages per visit" },
         ]}
       />
+
+      <LiveAnalytics slug={project.slug} initial={live} />
 
       <Section title="Traffic" description={`Page views and visitors over the last ${rangeLabel(range)}`}>
         <div className="grid gap-x-10 gap-y-6 border-t border-border px-3.5 py-5 lg:grid-cols-2">

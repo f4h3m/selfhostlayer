@@ -8,7 +8,7 @@ process.env.LAYER_FAKE_AGENT = "1";
 
 const { db } = await import("./db");
 const { readState } = await import("./panel-state");
-const { analyticsOverview, analyticsSummary, countryFromIp, ingestAnalytics, ingestProject } = await import("./analytics");
+const { analyticsOverview, analyticsSummary, buildLiveSnapshot, countryFromIp, fetchLiveAnalytics, ingestAnalytics, ingestProject } = await import("./analytics");
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -96,5 +96,28 @@ describe("analytics", () => {
     expect(countryFromIp("::ffff:8.8.8.8")).toBe("US");
     expect(countryFromIp("127.0.0.1")).toBe("");
     expect(countryFromIp("")).toBe("");
+  });
+
+  it("builds a 5-minute live snapshot without exposing raw IPs", async () => {
+    const now = Date.UTC(2026, 10, 30, 12, 10, 0);
+    const snap = buildLiveSnapshot(
+      [
+        { at: now - 10 * 60_000, path: "/old", ip: "8.8.8.8", referrer: "", userAgent: "Mozilla/5.0" },
+        { at: now - 90_000, path: "/", ip: "8.8.8.8", referrer: "google.com", userAgent: "Mozilla/5.0" },
+        { at: now - 30_000, path: "/pricing", ip: "8.8.8.8", referrer: "", userAgent: "Mozilla/5.0" },
+        { at: now - 5_000, path: "/", ip: "103.115.24.1", referrer: "github.com", userAgent: "Mozilla/5.0" },
+      ],
+      now,
+    );
+    expect(snap.activeVisitors).toBe(2);
+    expect(snap.viewsLast5m).toBe(3);
+    expect(snap.perMinute).toHaveLength(5);
+    expect(snap.activePages[0]).toEqual({ path: "/", views: 2, visitors: 2 });
+    expect(snap.recent[0]).toEqual({ at: now - 5_000, path: "/", referrer: "github.com", country: "BD" });
+    expect(JSON.stringify(snap)).not.toContain("103.115.24.1");
+
+    const liveFromAgent = await fetchLiveAnalytics("piqo");
+    expect(liveFromAgent.viewsLast5m).toBe(5);
+    expect(liveFromAgent.activeVisitors).toBe(4);
   });
 });
