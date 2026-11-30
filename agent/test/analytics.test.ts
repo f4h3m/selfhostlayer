@@ -84,6 +84,8 @@ describe("analytics.ingest", () => {
       logEntry({ ts: 1798500008.381, uri: "/php-opcache-status", ip: scannerIp }), // opcache probe -> filtered
       logEntry({ ts: 1798500008.382, uri: "/opcache-status", ip: scannerIp }), // opcache probe -> filtered
       logEntry({ ts: 1798500008.383, uri: "/debug/pprof", ip: scannerIp }), // pprof probe -> filtered
+      logEntry({ ts: 1798500008.384, uri: "/_debug_toolbar", ip: scannerIp }), // Django debug toolbar probe -> filtered
+      logEntry({ ts: 1798500008.385, uri: "/_profiler", ip: scannerIp }), // Symfony profiler probe -> filtered
       logEntry({ ts: 1798500008.38, uri: "/sites/default/files", ip: scannerIp }), // scanner dir -> filtered
       logEntry({ ts: 1798500008.39, uri: "/docs", headers: browserHeaders({ Accept: ["*/*"] }) }), // non-HTML Accept -> filtered
       logEntry({ ts: 1798500008.4, uri: "/.env", ip: scannerIp }), // scanner -> filtered

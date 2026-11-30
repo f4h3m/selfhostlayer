@@ -69,6 +69,12 @@ const SCANNER_PATHS = [
   "/server-status",
   "/swagger",
   "/swagger-ui",
+  "/_debug_toolbar",
+  "/_debugbar",
+  "/_profiler",
+  "/_ignition",
+  "/__clockwork",
+  "/_wdt",
 ];
 
 /** Dedicated security/reconnaissance tool UAs that taint an IP across the log window. */

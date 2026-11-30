@@ -430,6 +430,30 @@ export const MIGRATIONS = [
           ) <= 3
         )
       );`,
+  // Clean up framework debug/profiler probes (/_debug_toolbar, /_profiler, etc.), legacy SCANNER_PATHS, and config/backup probe extensions.
+  `DELETE FROM analytics_events
+    WHERE project_id IN (SELECT id FROM projects WHERE COALESCE(catalog_app, '') != 'wordpress')
+      AND (
+        LOWER(path) LIKE '/_debug_toolbar%'
+        OR LOWER(path) LIKE '/_debugbar%'
+        OR LOWER(path) LIKE '/_profiler%'
+        OR LOWER(path) LIKE '/_ignition%'
+        OR LOWER(path) LIKE '/__clockwork%'
+        OR LOWER(path) LIKE '/_wdt%'
+        OR LOWER(path) LIKE '/boaform%'
+        OR LOWER(path) LIKE '/cgi-bin%'
+        OR LOWER(path) = '/actuator' OR LOWER(path) LIKE '/actuator/%'
+        OR LOWER(path) LIKE '/autodiscover%'
+        OR LOWER(path) = '/owa' OR LOWER(path) LIKE '/owa/%'
+        OR LOWER(path) = '/ecp' OR LOWER(path) LIKE '/ecp/%'
+        OR LOWER(path) IN ('/debug/vars', '/debug/requests')
+        OR LOWER(path) LIKE '%.old' OR LOWER(path) LIKE '%.orig' OR LOWER(path) LIKE '%.swp'
+        OR LOWER(path) LIKE '%.zip' OR LOWER(path) LIKE '%.tar' OR LOWER(path) LIKE '%.gz'
+        OR LOWER(path) LIKE '%.yml' OR LOWER(path) LIKE '%.yaml' OR LOWER(path) LIKE '%.toml'
+        OR LOWER(path) LIKE '%.ini' OR LOWER(path) LIKE '%.conf' OR LOWER(path) LIKE '%.log'
+        OR LOWER(path) LIKE '%.lock' OR LOWER(path) LIKE '%.sqlite' OR LOWER(path) LIKE '%.pem'
+        OR LOWER(path) LIKE '%.key' OR LOWER(path) LIKE '%.crt' OR LOWER(path) LIKE '%.csr'
+      );`,
 ];
 
 function open(): DatabaseSync {
