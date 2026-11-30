@@ -317,6 +317,25 @@ const MIGRATIONS = [
      totals TEXT NOT NULL DEFAULT '{}',
      created_at INTEGER NOT NULL
    );`,
+  // Website analytics: hourly site totals and breakdowns per path, referrer and country.
+  `CREATE TABLE analytics_hourly (
+      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      bucket     INTEGER NOT NULL,
+      views      INTEGER NOT NULL DEFAULT 0,
+      visitors   INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (project_id, bucket)
+    );
+    CREATE TABLE analytics_events (
+      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      bucket     INTEGER NOT NULL,
+      path       TEXT NOT NULL,
+      referrer   TEXT NOT NULL DEFAULT '',
+      country    TEXT NOT NULL DEFAULT '',
+      views      INTEGER NOT NULL DEFAULT 0,
+      visitors   INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (project_id, bucket, path, referrer, country)
+    );
+    CREATE INDEX analytics_events_project_time ON analytics_events (project_id, bucket);`,
 ];
 
 function open(): DatabaseSync {

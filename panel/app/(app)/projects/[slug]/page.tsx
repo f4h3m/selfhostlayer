@@ -16,6 +16,7 @@ import { FINISHED, listDeployments, liveDeployment } from "@/lib/deploy";
 import { servingConfig } from "@/lib/domains";
 import { history, latestDisk, type Point, type Range } from "@/lib/metrics";
 import { getProjectBySlug } from "@/lib/projects";
+import { analyticsSummary } from "@/lib/analytics";
 import { getServer, listServers } from "@/lib/servers";
 import { requireUser } from "@/lib/session";
 
@@ -240,6 +241,32 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           )}
         </Section>
       )}
+
+      {(() => {
+        const analytics = analyticsSummary(project.id);
+        return analytics ? (
+          <Section
+            title="Analytics"
+            description="Last 24 hours"
+            aside={
+              <Link href={`/projects/${project.slug}/analytics`} className="text-[12px] text-accent hover:underline">
+                View all
+              </Link>
+            }
+          >
+            <div className="flex gap-8 border-t border-border px-3.5 py-4">
+              <div>
+                <span className="text-[22px] font-semibold tabular-nums">{analytics.views >= 1000 ? `${(analytics.views / 1000).toFixed(1)}K` : analytics.views}</span>
+                <span className="ml-1.5 text-[12px] text-muted">views</span>
+              </div>
+              <div>
+                <span className="text-[22px] font-semibold tabular-nums">{analytics.visitors >= 1000 ? `${(analytics.visitors / 1000).toFixed(1)}K` : analytics.visitors}</span>
+                <span className="ml-1.5 text-[12px] text-muted">visitors</span>
+              </div>
+            </div>
+          </Section>
+        ) : null;
+      })()}
 
       <DeploymentRows
         slug={project.slug}

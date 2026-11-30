@@ -1,0 +1,151 @@
+// Website analytics: parses Caddy's JSON access logs for a project and returns
+// page-view events (HTML document GET requests only, not assets, prefetches, or
+// bots). The panel calls this once a minute and aggregates into analytics_events.
+import { join } from "node:path";
+import { assertInt, assertSlug, ValidationError } from "@layer/protocol";
+import type { ActionTable, Context, Params } from "../context.ts";
+import { tailLines } from "../fsutil.ts";
+
+export interface AnalyticsEvent {
+  /** Unix ms. */
+  at: number;
+  path: string;
+  ip: string;
+  referrer: string;
+  country: string;
+  userAgent: string;
+}
+
+/** Extensions that are never page views. */
+const ASSET_EXT = /\.(js|mjs|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot|map|webp|avif|mp4|webm|json|xml|txt)$/i;
+
+/** Path prefixes that are framework internals, not page views. */
+const SKIP_PREFIX = ["/_next/", "/static/", "/__nextjs", "/api/", "/favicon", "/_astro/", "/assets/", "/robots.txt", "/sitemap.xml"];
+
+/** Common bot substrings in user-agent strings. */
+const BOT_UA = [
+  "bot", "crawl", "spider", "slurp", "mediapartners", "facebookexternalhit",
+  "linkedinbot", "twitterbot", "applebot", "bingpreview", "yandex",
+  "semrush", "ahref", "mj12bot", "dotbot", "petalbot", "bytespider",
+  "gptbot", "claudebot", "chatgpt", "ia_archiver", "archive.org",
+  "uptime", "healthcheck", "curl/", "wget/", "python-requests", "go-http-client",
+];
+
+function isBot(ua: string): boolean {
+  const lower = ua.toLowerCase();
+  return BOT_UA.some((b) => lower.includes(b));
+}
+
+function header(headers: Record<string, string[]> | undefined, name: string): string {
+  if (!headers) return "";
+  const direct = headers[name]?.[0];
+  if (direct !== undefined) return direct;
+  const lower = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower && v[0] !== undefined) return v[0];
+  }
+  return "";
+}
+
+function isPrefetch(headers: Record<string, string[]> | undefined): boolean {
+  if (!headers) return false;
+  if (header(headers, "Next-Router-Prefetch") === "1") return true;
+  if (header(headers, "Purpose").toLowerCase() === "prefetch") return true;
+  if (header(headers, "Sec-Purpose").toLowerCase().includes("prefetch")) return true;
+  return false;
+}
+
+function isPageView(status: number, method: string, path: string, ua: string, headers: Record<string, string[]> | undefined): boolean {
+  if (method && method.toUpperCase() !== "GET") return false;
+  if (status < 200 || status >= 400) return false;
+  if (ASSET_EXT.test(path)) return false;
+  if (SKIP_PREFIX.some((p) => path === p || path.startsWith(p))) return false;
+  if (isPrefetch(headers)) return false;
+  if (isBot(ua)) return false;
+  return true;
+}
+
+/** Strip query string and fragment; normalise trailing slash. */
+function normalisePath(uri: string): string {
+  let path = uri.split("?")[0]!.split("#")[0]!;
+  if (path !== "/" && path.endsWith("/")) path = path.slice(0, -1);
+  return path || "/";
+}
+
+/** Extract the domain from a Referer header value. */
+function referrerDomain(raw: string): string {
+  if (!raw) return "";
+  try {
+    return new URL(raw).hostname;
+  } catch {
+    return "";
+  }
+}
+
+/** Extract a 2-letter ISO country code from Cloudflare's header when present. */
+function countryCode(headers: Record<string, string[]> | undefined): string {
+  const raw = header(headers, "Cf-Ipcountry").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(raw) || raw === "XX" || raw === "T1") return "";
+  return raw;
+}
+
+async function analyticsIngest(params: Params, ctx: Context) {
+  const slug = assertSlug(params.slug);
+  let since = 0;
+  if (params.since !== undefined) {
+    if (typeof params.since !== "number" || !Number.isFinite(params.since) || params.since < 0) {
+      throw new ValidationError("since", "must be a non-negative number");
+    }
+    since = params.since;
+  }
+  const limit = assertInt(params.limit ?? 5000, "limit", 1, 50_000);
+
+  const events: AnalyticsEvent[] = [];
+  for (const line of tailLines(join(ctx.paths.caddyLogDir, `${slug}.log`), 2 ** 20)) {
+    let e: {
+      ts?: number;
+      status?: number;
+      request?: {
+        method?: string;
+        uri?: string;
+        remote_ip?: string;
+        client_ip?: string;
+        headers?: Record<string, string[]>;
+      };
+    };
+    try {
+      e = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!e.request || typeof e.ts !== "number") continue;
+    const at = Math.round(e.ts * 1000);
+    if (at <= since) continue;
+
+    const uri = String(e.request.uri ?? "");
+    const path = normalisePath(uri);
+    const method = String(e.request.method ?? "");
+    const headers = e.request.headers;
+    const ua = header(headers, "User-Agent");
+    const status = e.status ?? 0;
+
+    if (!isPageView(status, method, path, ua, headers)) continue;
+
+    events.push({
+      at,
+      path: path.slice(0, 500),
+      ip: String(e.request.client_ip ?? e.request.remote_ip ?? ""),
+      referrer: referrerDomain(header(headers, "Referer")).slice(0, 253),
+      country: countryCode(headers),
+      userAgent: ua.slice(0, 200),
+    });
+
+    if (events.length >= limit) break;
+  }
+
+  return { slug, events };
+}
+
+export const analyticsActions: ActionTable = {
+  "analytics.ingest": { mutates: false, run: analyticsIngest },
+};

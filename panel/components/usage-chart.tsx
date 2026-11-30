@@ -18,7 +18,13 @@ function niceMax(value: number, floor: number): number {
   return 10 * pow;
 }
 
-const fmt = (v: number, unit: "%" | "MB") => (unit === "%" ? `${v < 10 ? v.toFixed(1) : Math.round(v)}%` : v >= 1024 ? `${(v / 1024).toFixed(1)} GB` : `${Math.round(v)} MB`);
+const fmt = (v: number, unit: string) => {
+  if (unit === "%") return `${v < 10 ? v.toFixed(1) : Math.round(v)}%`;
+  if (unit === "MB") return v >= 1024 ? `${(v / 1024).toFixed(1)} GB` : `${Math.round(v)} MB`;
+  const n = Math.round(v);
+  const label = n === 1 && unit.endsWith("s") ? unit.slice(0, -1) : unit;
+  return `${n >= 1000 ? `${(n / 1000).toFixed(1)}K` : n} ${label}`;
+};
 const when = (at: number, range: number) =>
   new Date(at).toLocaleString(undefined, range > 2 * 86_400_000 ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
 
@@ -37,7 +43,7 @@ export function UsageChart({
   floor = unit === "%" ? 5 : 64,
 }: {
   title: string;
-  unit: "%" | "MB";
+  unit: string;
   points: ChartPoint[];
   from: number;
   to: number;
@@ -138,7 +144,7 @@ export function UsageChart({
         )}
       </div>
       <div className="flex justify-between text-[11.5px] text-dim">
-        <span>{to - from > 2 * 86_400_000 ? "7 days ago" : "24 hours ago"}</span>
+        <span>{to - from > 2 * 86_400_000 ? `${Math.round((to - from) / 86_400_000)} days ago` : "24 hours ago"}</span>
         <span>now</span>
       </div>
     </div>

@@ -3,6 +3,7 @@
 // crash loops and cron results; every 10 minutes for certificates; every 6
 // hours for a newer release (30 minutes after a failed check).
 import { sampleMetrics } from "../metrics";
+import { ingestAnalytics } from "../analytics";
 import { agent, type SystemInfo } from "../agent";
 import { boxConfig } from "../box";
 import { checkCertificate } from "../cert";
@@ -168,6 +169,7 @@ export async function tick(): Promise<void> {
     }
     await checkBackups().catch((err) => console.error("monitor: backup check failed:", (err as Error).message));
     await sampleMetrics().catch((err) => console.error("monitor: metrics failed:", (err as Error).message));
+    await ingestAnalytics().catch((err) => console.error("monitor: analytics ingest failed:", (err as Error).message));
     await recheckPendingDomains().catch((err) => console.error("monitor: domain check failed:", (err as Error).message));
     if (Date.now() - state.lastCertCheck > CERT_EVERY_MS) {
       state.lastCertCheck = Date.now();

@@ -1,6 +1,6 @@
 "use client";
 
-import { AppWindowIcon, ArrowUpRightIcon, BellIcon, ChevronDownIcon, ChevronLeftIcon, CircleArrowUpIcon, ClockIcon, CpuIcon, DatabaseBackupIcon, DatabaseIcon, FolderIcon, GlobeIcon, HistoryIcon, KeyRoundIcon, LayoutDashboardIcon, LogOutIcon, MenuIcon, MoonIcon, PanelLeftOpenIcon, RocketIcon, SearchIcon, ServerCogIcon, ServerIcon, SettingsIcon, ShieldIcon, SquareTerminalIcon, SunIcon } from "lucide-react";
+import { AppWindowIcon, ArrowUpRightIcon, BarChart3Icon, BellIcon, ChevronDownIcon, ChevronLeftIcon, CircleArrowUpIcon, ClockIcon, CpuIcon, DatabaseBackupIcon, DatabaseIcon, FolderIcon, GlobeIcon, HistoryIcon, KeyRoundIcon, LayoutDashboardIcon, LogOutIcon, MenuIcon, MoonIcon, PanelLeftOpenIcon, RocketIcon, SearchIcon, ServerCogIcon, ServerIcon, SettingsIcon, ShieldIcon, SquareTerminalIcon, SunIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
@@ -79,6 +79,7 @@ function projectNav(p: SidebarProject): Item[][] {
       { href: base, label: "Overview", icon: LayoutDashboardIcon, exact: true },
       { href: `${base}/deployments`, label: "Deployments", icon: RocketIcon },
       { href: `${base}/logs`, label: "Logs", icon: SquareTerminalIcon },
+      { href: `${base}/analytics`, label: "Analytics", icon: BarChart3Icon },
       { href: `${base}/domains`, label: "Domains", icon: GlobeIcon },
       ...(p.isStatic
         ? []

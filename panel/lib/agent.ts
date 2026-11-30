@@ -135,6 +135,16 @@ const FAKE: Partial<Record<ActionName, unknown>> = {
       { at: Date.now() - 98_000, status: 502, method: "GET", host: "piqo.app", uri: "/dashboard", ip: "203.0.113.24", ms: 5_004, bytes: 0 },
     ],
   },
+  "analytics.ingest": {
+    slug: "piqo",
+    events: [
+      { at: Date.now() - 4_000, path: "/", ip: "203.0.113.24", referrer: "google.com", country: "US", userAgent: "Mozilla/5.0" },
+      { at: Date.now() - 12_000, path: "/pricing", ip: "198.51.100.7", referrer: "twitter.com", country: "GB", userAgent: "Mozilla/5.0" },
+      { at: Date.now() - 31_000, path: "/docs", ip: "203.0.113.24", referrer: "", country: "US", userAgent: "Mozilla/5.0" },
+      { at: Date.now() - 64_000, path: "/", ip: "192.0.2.14", referrer: "github.com", country: "DE", userAgent: "Mozilla/5.0" },
+      { at: Date.now() - 98_000, path: "/blog/self-hosting", ip: "198.51.100.42", referrer: "news.ycombinator.com", country: "CA", userAgent: "Mozilla/5.0" },
+    ],
+  },
   "audit.tail": {
     entries: [
       { id: "a3", ts: new Date(Date.now() - 120_000).toISOString(), action: "proxy.set", params: { slug: "piqo", color: "blue", domains: ["piqo.app"] }, ok: true, code: null, ms: 412 },

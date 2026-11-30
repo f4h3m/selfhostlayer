@@ -19,7 +19,7 @@ export interface ActivityEntry {
 }
 
 // Reads the panel polls. Logs from before only changes were audited have them.
-const READ_ONLY = /\.(info|status|list|history|tail|sample|disk|check|score)$/;
+const READ_ONLY = /\.(info|status|list|history|tail|sample|disk|check|score|ingest)$/;
 
 async function auditTail(params: Params, ctx: Context) {
   const limit = assertInt(params.limit ?? 200, "limit", 1, 1000);

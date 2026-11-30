@@ -1,5 +1,6 @@
 import { isActionName, ValidationError, type Response } from "@layer/protocol";
 import { activityActions } from "./actions/activity.ts";
+import { analyticsActions } from "./actions/analytics.ts";
 import { browseActions } from "./actions/browse.ts";
 import { editActions } from "./actions/edit.ts";
 import { appActions } from "./actions/app.ts";
@@ -57,6 +58,7 @@ export const ACTION_TABLE: ActionTable = {
   ...updateActions,
   ...metricsActions,
   ...activityActions,
+  ...analyticsActions,
   ...browseActions,
   ...editActions,
 };

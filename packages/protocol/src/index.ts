@@ -85,6 +85,7 @@ export const ACTIONS = [
   "update.check",
   "update.start",
   "update.status",
+  "analytics.ingest",
 ] as const;
 
 export type ActionName = (typeof ACTIONS)[number];
